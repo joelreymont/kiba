@@ -4,7 +4,7 @@ split-str
 require ../src/sw-io.f
 require ../src/sw-base.f
 require src/lib/float.f
-require src/lib/json.f
+require src/lib/json/read.f
 require src/lib/decimal.f
 require src/lib/hashmap.f
 require src/lib/string.f

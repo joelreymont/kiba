@@ -6,9 +6,9 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 HB=$(command -v hb) || { echo 'build.sh: hb is not on PATH' >&2; exit 127; }
 HABU=$(dirname "$(dirname "$(readlink -f "$HB")")")
 OUT="$HERE/build/kiba"
-mkdir -p "$HERE/build"
+mkdir -p "$HERE/build/out" "$HERE/build/tmp"
 cd "$HABU"
-bin/hb --load tools/hb-build.f -- --repl "$HERE/src/kiba.f" -o "$OUT"
+HABU_OUT="$HERE/build/out" TMPDIR="$HERE/build/tmp" bin/hb --load tools/hb-build.f -- --repl "$HERE/src/kiba.f" -o "$OUT"
 install -m 0755 "$OUT" "$HOME/.local/bin/kiba"
 echo "installed $HOME/.local/bin/kiba"
 

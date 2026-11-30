@@ -11,7 +11,7 @@ require ../src/sw-io.f
 require ../src/sw-json.f
 require src/lib/fsm.f
 require src/lib/fmt.f
-require src/lib/json.f
+require src/lib/json/read.f
 require src/lib/prelude.f
 require src/lib/string.f
 require src/lib/vector.f

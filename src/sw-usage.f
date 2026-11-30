@@ -16,7 +16,8 @@ require ../src/sw-json.f
 require ../src/sw-identity.f
 require ../src/sw-time.f
 require src/lib/date.f
-require src/lib/json.f
+require src/lib/json/read.f
+require src/lib/json/write.f
 require src/lib/byte-buffer.f
 require src/lib/decimal.f
 require src/lib/fsm.f
@@ -1313,7 +1314,7 @@ create RID-BUF 36 allot
 \ a random version 4 UUID, uppercase 8-4-4-4-12 hex:
 \ each request is told apart by it
 : REQUEST-ID$ ( -- ^u8 n )
-   RID-RAW 16 ENTROPY:FILL
+   ENTROPY:RANDOM RID-RAW !  ENTROPY:RANDOM RID-RAW CELL + !
    RID-RAW 6 + c@ $0F and $40 or RID-RAW 6 + c!
    RID-RAW 8 + c@ $3F and $80 or RID-RAW 8 + c!
    SB-RESET 16 0 ?do i RID-BYTE loop

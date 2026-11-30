@@ -11,13 +11,14 @@ require ../src/sw-paths.f
 require ../src/sw-io.f
 require ../src/sw-json.f
 require ../src/sw-identity.f
+require ../src/sw-claude.f
 require ../src/sw-sqlite.f
 require ../src/sw-db.f
 require ../src/sw-store.f
 require ../src/sw-time.f
 require ../src/sw-usage.f
 require ../src/sw-cli.f
-require src/lib/test.f
+require src/lib/test/assert.f
 require src/lib/fs-list.f
 require src/lib/fs-lock.f
 require src/lib/fd.f
@@ -34,13 +35,16 @@ require src/lib/error.f
 require src/lib/fmt.f
 require src/lib/fs-mutate.f
 require src/lib/fs.f
-require src/lib/json.f
+require src/lib/json/read.f
+require src/lib/json/pointer.f
 require src/lib/prelude.f
 require src/lib/span.f
 require src/lib/string.f
-require src/lib/aio.f
 require src/lib/net/tcp4.f
 require src/lib/net/http.f
+require src/lib/net/http-request.f
+require src/lib/net/http-response.f
+require src/lib/net/http-router.f
 
 \ White-box: reopens SW for sw-usage.f's private URL-BASE and kiba.f's
 \ private APART-CODE; SW-TEST: words land in SW-TEST, the rest in SW.
@@ -658,7 +662,7 @@ create UT-CFG0 UT-CFG0-CAP allot   variable UT-CFG0-U
    SB$ UT-REL-BUF PATH-CAP SPAN-COPY ;
 
 : UT-LINK$ ( ^u8 n -- ^u8 n )
-   FS:>PATHZ UT-LINK-TEXT PATH-CAP readlink {: n :}
+   FS:>PATHZ UT-LINK-TEXT PATH-CAP SPAN:MAKE readlink {: n :}
    n 0 < if E-FS-IO throw then
    UT-LINK-TEXT n ;
 
@@ -1167,13 +1171,12 @@ variable UT-GO-R                   \ where the worker then waits for a byte
    P-CLAUDE UT-CLAUDE-TURN UT-CLAUDE-TURN-U UT-TURN-PATH!
    P-CODEX UT-CODEX-TURN UT-CODEX-TURN-U UT-TURN-PATH!
    UT-ANSWERS-RESET
-   AIO:START
    UT-ROUTES
    UT-HTTP-CONFIG HTTP:START
    SB-RESET s" http://127.0.0.1:" SB-APPEND HTTP:PORT FMT:SB-U
    [char] / SB-APPEND-C SB$ UT-SERVE-AT ;
 
-: UT-SERVE-STOP ( -- ) HTTP:STOP AIO:STOP ;
+: UT-SERVE-STOP ( -- ) HTTP:STOP ;
 
 \ a Claude reset keyed k ku answers word w wu
 : UT-RESULT ( ^u8 n ^u8 n -- ) {: k ku w wu :}
@@ -3413,7 +3416,7 @@ create UT-READY 8 allot
    FD:PIPE-PAIR {: r:fd w:fd :}
    f fu w UT-HOLDER {: pid :}
    w FD>N close
-   r FD>N UT-READY 8 read 6 T=
+   r FD>N UT-READY 8 SPAN:MAKE read 6 T=
    r FD>N close
    UT-READY 6 s\" ready\n" T$=
    pid ;
@@ -3605,7 +3608,7 @@ variable UT-RUNNER                 \ the pid of the process running the command
 \ how many bytes, up to a cell, came from r into buf; 0 at its end
 : UT-AWAIT ( n ^u8 -- n ) {: r buf:^ :}
    r >FD UT-APART-MS >MS PROCESS:POLL-IN-OR-TIMEOUT drop
-   r buf 8 read ;
+   r buf 8 SPAN:MAKE read ;
 
 : UT-ENDED ( n -- ) UT-READY UT-AWAIT 0 T= ;
 
@@ -3835,7 +3838,6 @@ UT-WAS-CAP BUFFER: UT-WAS   variable UT-WAS-U   \ the store file's bytes
 \ store are its own, and its URL-BASE names a scheme libcurl may not speak,
 \ so a probe fails before it reaches any network.
 create UT-HB PATH-CAP allot
-create UT-PROG PATH-CAP allot    variable UT-PROG-U
 create UT-AT PATH-CAP allot      variable UT-AT-U
 create UT-CHILD PATH-CAP allot   variable UT-CHILD-U   \ the child's HOME
 create UT-CC PATH-CAP allot      variable UT-CC-U      \ its CLAUDE_CONFIG_DIR
@@ -3856,28 +3858,31 @@ $1A4 constant UT-MODE-OUT                              \ 0644
 : UT-CHILD! ( ^u8 n -- ) HOME$ 2swap UT-AT$ UT-CHILD UT-CHILD-U PATH! ;
 
 : UT-HB$ ( -- ^u8 n )
-   s" /proc/self/exe" FS:>PATHZ UT-HB PATH-CAP readlink {: n :}
+   s" /proc/self/exe" FS:>PATHZ UT-HB PATH-CAP SPAN:MAKE readlink {: n :}
    n 0 < if E-FS-IO throw then
    UT-HB n ;
-
-: UT-KIBA-F$ ( -- ^u8 n )
-   SB-RESET SOURCE-ROOT:CURRENT$ SB-APPEND s" /../src/kiba.f" SB-APPEND
-   SB$ UT-PROG UT-PROG-U PATH!
-   UT-PROG UT-PROG-U @ ;
 
 : UT-MAIN-F$ ( -- ^u8 n ) HOME$ s" /kiba-main.f" UT-AT$ ;
 : UT-OUT$ ( -- ^u8 n ) HOME$ s" /kiba-out" UT-AT$ ;
 : UT-ERR-OUT$ ( -- ^u8 n ) HOME$ s" /kiba-err" UT-AT$ ;
 
+\ a line requiring src/ file f, whose words the child's program calls
+: UT-REQUIRE-SRC ( ^u8 n -- ) {: f fu :}
+   s" require " SB-APPEND SOURCE-ROOT:CURRENT$ SB-APPEND
+   s" /../src/" SB-APPEND f fu SB-APPEND s\" \n" SB-APPEND ;
+
 \ the child's program: requests go nowhere, then MAIN
 : UT-OFFLINE-MAIN$ ( -- ^u8 n )
-   s\" split-str\npackage SW\n: UT-OFFLINE ( -- ) s\" none://\" URL-BASE URL-BASE-U PATH! ;\nUT-OFFLINE\n;package\nMAIN\n" ;
+   SB-RESET s\" split-str\n" SB-APPEND
+   s" kiba.f" UT-REQUIRE-SRC s" sw-usage.f" UT-REQUIRE-SRC
+   s" sw-base.f" UT-REQUIRE-SRC
+   s\" package SW\n: UT-OFFLINE ( -- ) s\" none://\" URL-BASE URL-BASE-U PATH! ;\nUT-OFFLINE\n;package\nMAIN\n" SB-APPEND
+   SB$ ;
 
 \ the request runs kiba's MAIN, its arguments to follow
 : UT-KIBA-ARGS ( PROCESS:request -- PROCESS:request )
    UT-MAIN-F$ UT-OFFLINE-MAIN$ FS:WRITE-ALL
    s" --load" PROCESS:ARG
-   UT-KIBA-F$ PROCESS:ARG
    UT-MAIN-F$ PROCESS:ARG
    s" --" PROCESS:ARG
    s" HOME" UT-CHILD$ PROCESS:ENV

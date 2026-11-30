@@ -19,7 +19,8 @@ require src/lib/fmt.f
 require src/lib/error.f
 require src/lib/fs-mutate.f
 require src/lib/fs.f
-require src/lib/json.f
+require src/lib/byte-buffer.f
+require src/lib/json/read.f
 require src/lib/prelude.f
 require src/lib/string.f
 
@@ -718,7 +719,7 @@ create LINE-BUF 256 allot
    eu 0 > if e eu NAME-EMAIL .TEXT else s" the account to add" .TEXT then
    s"  at " .TEXT p SITE$ .TEXT
    s"  in your browser, then press Enter to continue: " .TEXT
-   0 LINE-BUF 256 read drop ;
+   0 LINE-BUF 256 SPAN:MAKE read drop ;
 
 : ADD-BEGIN ( n -- ) {: p :}
    p LOGIN-HOME$ FS:DIR? if p LOGIN-HOME$ FS:REMOVE-TREE then

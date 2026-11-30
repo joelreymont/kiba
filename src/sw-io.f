@@ -4,7 +4,8 @@ require ../src/sw-paths.f
 require ../src/sw-base.f
 require src/lib/memory.f
 require src/lib/fs-mutate.f
-require src/lib/json.f
+require src/lib/json/read.f
+require src/lib/json/write.f
 require src/lib/byte-buffer.f
 require src/lib/span.f
 require src/lib/fmt.f
@@ -53,7 +54,7 @@ create DEST-BUF PATH-CAP allot  variable DEST-U
    pa pu FS:TRY-LSTAT 0= if E-FS-STAT throw then
    FS:STAT-MODE@ FS:S-IFMT and S-IFLNK <> if E-FS-STAT throw then
    FS:STAT-SIZE@ dst SPAN:LEN > if E-FS-CAPACITY throw then
-   pa pu FS:>PATHZ dst SPAN:$ readlink {: n :}
+   pa pu FS:>PATHZ dst readlink {: n :}
    n 0 < if E-FS-IO throw then
    n ;
 
