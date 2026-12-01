@@ -3,7 +3,6 @@ split-str
 \ documents and provider answers alike.
 require ../src/sw-io.f
 require ../src/sw-base.f
-require src/lib/float.f
 require src/lib/json/read.f
 require src/lib/decimal.f
 require src/lib/hashmap.f
